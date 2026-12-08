@@ -43,7 +43,7 @@ Everything specific to one owner is in the library's `priors.yaml`.
 | `areas` | the top-level map pages `init` creates |
 | `topic_paper_limit` | how many papers a topic can list before `priors index` warns |
 | `run` | how to run the `priors` command on this machine |
-| `fetch` | how paywalled PDFs, which agents can't download, get into the library |
+| `fetch` | how paywalled PDFs get into the library (agents can't download them) |
 | `fetch_prompt` | for `priors fetch-prompt`: where the local agent saves each PDF (`save_to`, with `{id}`) and what it runs afterwards (`then`) |
 | `review_source` | where pasted reviews come from |
 | `share` | what `priors share` strips (`strip_headings`), the patterns that stop a bundle (`forbidden`), where bundles go (`out`), the download line it prints (`download`), and the pandoc and LaTeX engine for `digest.pdf` |
@@ -52,8 +52,6 @@ The library's `AGENTS.md` comes from the template and tells agents to read
 `priors.yaml` first.
 
 ## Goals
-
-The system has six goals.
 
 1. **Field map.** One page per area. Each covers the subproblems, the key
    papers, what's settled and what's contested, the datasets, the groups, and
@@ -159,7 +157,8 @@ papers: affordable for a survey question, wasteful for every question. To
 keep it there, a paper's summary is at most 25 words, and a paper listed
 under several topics is printed in full once and as a bare link elsewhere.
 
-The evidence, from the review `2026-11-10-llm-library-structure` in Anna's library, citations checked against the full texts:
+The evidence below comes from a literature review whose citations were checked
+against the full texts:
 
 - Automatic summary trees help less than they look. RAPTOR (Sarthi et al.,
   ICLR 2024, arXiv:2401.18059) builds its tree inside one document, not
@@ -195,7 +194,7 @@ id: 2610.14136-correction-training
 type: paper            # map | topic | paper | review
 summary: One line, at most 25 words, shown in the parent and in index.md.
 parents: [topics/motion-correction]
-status: read           # papers only: known | skimmed | read | core
+status: read           # papers only: requested | known | skimmed | read | core
 year: 2026
 updated: 2026-11-03    # bump on every change; priors index warns if a parent is older than a child
 ---
@@ -272,7 +271,7 @@ read off a figure can't be matched). The monthly check will enforce the rest
 - A claim taken from a pasted review is credited to the review until someone
   checks it against the paper. The monthly check will list the ones still
   unchecked.
-- A citation that can't be found in OpenAlex or PubMed is marked `not found`.
+- A citation that can't be found in OpenAlex is marked `not found`.
   A citation that exists but says something else is marked `mismatched`.
   Neither is ever silently dropped or fixed.
 - An answer to a question cites the notes it used, and says so when the
@@ -286,7 +285,7 @@ Each built operation has a procedure in `procedures/`.
 | Operation | Procedure | State |
 |---|---|---|
 | ingest a paper | `ingest-paper.md` | built |
-| ingest a pasted review | `ingest-review.md` | built, untested on a real review |
+| ingest a pasted review | `ingest-review.md` | built; used on real reviews |
 | get PDFs | `fetch-pdfs.md` | built |
 | mentor mode | `mentor.md` | built |
 | answer a question | `ask.md` | built |
@@ -389,7 +388,7 @@ merged, not kept apart). A bundle is untrusted: page names must be plain
 `map/`, `topics/` or `papers/` names, symlinks are refused, and every
 destination is checked to be inside the library and planned before anything
 is written, with written files restored if a later write fails. Papers match
-by any normalised DOI, arXiv ID or title; a paper already present keeps its
+by any normalized DOI, arXiv ID or title; a paper already present keeps its
 note and gets the incoming one beside it as `shared-<owner>.md`, and its
 header gains parents by a text edit so the owner's formatting survives. A new
 paper arrives as `known`, because reading status belongs to the reader, with
@@ -416,8 +415,7 @@ A library syncs between machines through git, with PDFs in Git LFS
 
 | Source | Used for | State |
 |---|---|---|
-| OpenAlex | metadata, references, citing papers, citation checks, search |
-used now |
+| OpenAlex | metadata, references, citing papers, citation checks, search | used now |
 | arXiv | metadata for papers not yet in OpenAlex | used now |
 | PubMed | biomedical papers, citation checks | not used yet |
 | medRxiv/bioRxiv | biomedical preprints | not used yet |
@@ -461,6 +459,7 @@ Built (2026-11-03): the `priors` command (`init`, `index`, `lookup`, `where`),
 the template, and the procedures in the table above. One library uses it.
 Added 2026-11-10: `requested` stubs, supplements, `version`, topic
 connections, the quote check, typed links and the evaluation procedure.
+Added 2026-11-17: `share`, `import` and `fetch-prompt`.
 
 Planned: the weekly digest, the monthly check, Semantic Scholar.
 

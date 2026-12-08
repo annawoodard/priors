@@ -24,12 +24,10 @@ import yaml
 
 from . import config, quotes
 
-ROOT = None
 TYPES = {"map", "topic", "paper", "review"}
 STATUS_ORDER = ["requested", "known", "skimmed", "read", "core"]
 STATUSES = set(STATUS_ORDER)
 VERSIONS = {"publisher", "accepted", "preprint"}
-TOPIC_PAPER_LIMIT = 20
 SUMMARY_WORDS = 25
 RELATIONS = {"contradicts", "builds-on", "same-data-as", "same-method-as", "same-study-as"}
 LINK_LINE = re.compile(r"^- ([a-z-]+): \[")
@@ -37,32 +35,38 @@ SKIP_DIRS = {"inbox", ".git", "digests", "shares"}
 LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
 
 
-def node_name(path):
-    rel = path.relative_to(ROOT).with_suffix("").as_posix()
+def node_name(root, path):
+    rel = path.relative_to(root).with_suffix("").as_posix()
     for suffix in ("/note", "/review"):
         if rel.endswith(suffix):
             return rel[: -len(suffix)]
     return rel
 
 
-def read_header(path):
-    text = path.read_text(errors="replace")
+def split_header(text):
+    """(YAML header text, body) of a page, or (None, text) if it has no closed `---` header."""
     if not text.startswith("---\n"):
         return None, text
     end = text.find("\n---", 4)
     if end < 0:
         return None, text
+    return text[4:end], text[end + 4 :].lstrip("\n")
+
+
+def read_header(path):
+    header_text, body = split_header(path.read_text(errors="replace"))
+    if header_text is None:
+        return None, body
     try:
-        header = yaml.safe_load(text[4:end]) or {}
+        return yaml.safe_load(header_text) or {}, body
     except yaml.YAMLError as err:
-        return {"_error": str(err)}, text
-    return header, text[end + 4 :]
+        return {"_error": str(err)}, body
 
 
-def load_nodes():
+def load_nodes(root):
     nodes, errors = {}, []
-    for path in sorted(ROOT.rglob("*.md")):
-        rel = path.relative_to(ROOT)
+    for path in sorted(root.rglob("*.md")):
+        rel = path.relative_to(root)
         if rel.parts[0] in SKIP_DIRS or path.name == "original.md":
             continue
         header, body = read_header(path)
@@ -73,7 +77,7 @@ def load_nodes():
         parents = header.get("parents") or []
         if isinstance(parents, str):
             parents = [parents]
-        nodes[node_name(path)] = {
+        nodes[node_name(root, path)] = {
             "path": rel,
             "header": header,
             "body": body,
@@ -83,7 +87,7 @@ def load_nodes():
     return nodes, errors
 
 
-def check(nodes):
+def check(root, nodes, topic_paper_limit):
     errors, warnings = [], []
     for name, node in nodes.items():
         h, rel = node["header"], node["path"]
@@ -97,7 +101,7 @@ def check(nodes):
                 warnings.append(f"{rel}: id {h.get('id')!r} doesn't match folder {folder!r}")
             errors += check_paper_files(rel, h)
             errors += check_links_section(rel, node["body"])
-            warnings += warn_paper_files(rel, h)
+            warnings += warn_paper_files(root, rel, h)
             words = len(str(h.get("summary") or "").split())
             if words > SUMMARY_WORDS:
                 warnings.append(f"{rel}: summary is {words} words; keep it to {SUMMARY_WORDS}")
@@ -118,13 +122,13 @@ def check(nodes):
         for target in LINK.findall(node["body"]):
             if "://" in target or target.startswith("mailto:"):
                 continue
-            if not (ROOT / rel.parent / target).exists() and not (ROOT / target).exists():
+            if not (root / rel.parent / target).exists() and not (root / target).exists():
                 errors.append(f"{rel}: broken link to {target}")
     for name, node in nodes.items():
         papers = [c for c in node["children"] if nodes[c]["header"]["type"] == "paper"]
-        if node["header"]["type"] == "topic" and len(papers) > TOPIC_PAPER_LIMIT:
+        if node["header"]["type"] == "topic" and len(papers) > topic_paper_limit:
             warnings.append(
-                f"{node['path']}: lists {len(papers)} papers, over {TOPIC_PAPER_LIMIT}; consider subtopics"
+                f"{node['path']}: lists {len(papers)} papers, over {topic_paper_limit}; consider subtopics"
             )
     return errors, warnings
 
@@ -140,9 +144,9 @@ def check_paper_files(rel, h):
     return errors
 
 
-def warn_paper_files(rel, h):
+def warn_paper_files(root, rel, h):
     """Warnings comparing a paper's header with the files in its folder."""
-    folder = ROOT / rel.parent
+    folder = root / rel.parent
     has_pdf = (folder / "paper.pdf").exists()
     supplements = sorted(folder.glob("supplement*.pdf"))
     warnings = []
@@ -172,14 +176,14 @@ def check_links_section(rel, body):
     return errors
 
 
-def quote_report(nodes):
+def quote_report(root, nodes):
     """Warnings for notes with quotes not found in their text, and the full list of misses."""
     warnings, misses = [], []
     for node in nodes.values():
         if node["header"]["type"] != "paper":
             continue
         rel = node["path"]
-        result = quotes.check(ROOT / rel.parent, node["body"])
+        result = quotes.check(root / rel.parent, node["body"])
         if not result or not result[1]:
             continue
         checked, missing = result
@@ -220,8 +224,7 @@ def outline(nodes):
 
     def walk(name, depth, path):
         node = nodes[name]
-        again = name in seen
-        if again:
+        if name in seen:
             lines.append("  " * depth + f"- [{name}]({node['path'].as_posix()}) (also listed above)")
             return
         lines.append("  " * depth + "- " + describe(name, node))
@@ -242,16 +245,17 @@ def outline(nodes):
 
 
 def main(argv=None):
-    global ROOT, TOPIC_PAPER_LIMIT
     argv = sys.argv[1:] if argv is None else argv
-    ROOT = config.find_library()
-    cfg = config.load(ROOT)
-    TOPIC_PAPER_LIMIT = int(cfg["topic_paper_limit"])
+    unknown = [a for a in argv if a not in ("--check", "--quotes")]
+    if unknown:
+        sys.exit(f"unknown argument {unknown[0]!r}\n\n" + __doc__.strip())
+    root = config.find_library()
+    cfg = config.load(root)
     write = "--check" not in argv
-    nodes, errors = load_nodes()
-    more_errors, warnings = check(nodes)
+    nodes, errors = load_nodes(root)
+    more_errors, warnings = check(root, nodes, int(cfg["topic_paper_limit"]))
     errors += more_errors
-    quote_warnings, misses = quote_report(nodes)
+    quote_warnings, misses = quote_report(root, nodes)
     warnings += quote_warnings
     papers = [v["header"] for v in nodes.values() if v["header"]["type"] == "paper"]
     counts = ", ".join(f"{sum(p.get('status') == s for p in papers)} {s}" for s in STATUS_ORDER)
@@ -269,7 +273,7 @@ def main(argv=None):
         ]
         if wanted:
             text += ["## Requested PDFs", "", *wanted, ""]
-        (ROOT / "index.md").write_text("\n".join(text))
+        (root / "index.md").write_text("\n".join(text))
     for line in errors:
         print("ERROR  " + line)
     for line in warnings:

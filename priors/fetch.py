@@ -89,9 +89,9 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) > 1 or (argv and argv[0].startswith("-")):
         sys.exit(__doc__.strip())
-    root = index.ROOT = config.find_library()
+    root = config.find_library()
     cfg = config.load(root)
-    nodes, errors = index.load_nodes()
+    nodes, errors = index.load_nodes(root)
     if errors:
         sys.exit("fix these first (priors index):\n" + "\n".join(errors))
     if argv:
@@ -102,9 +102,9 @@ def main(argv=None):
             sys.exit(f"{argv[0]!r} isn't a page in this library")
 
         def body(name):
-            return share.split_header((root / nodes[name]["path"]).read_text(errors="replace"))[1]
+            return index.split_header((root / nodes[name]["path"]).read_text(errors="replace"))[1]
 
-        names = missing(root, nodes, share.select(nodes, start, [], [], body))
+        names = missing(root, nodes, share.select(root, nodes, start, [], [], body))
     else:
         names = [
             n for n in sorted(nodes) if nodes[n]["header"]["type"] == "paper" and nodes[n]["header"].get("status") == "requested"

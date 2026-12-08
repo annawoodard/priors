@@ -72,7 +72,7 @@ def owner_slug(owner):
 
 
 def read_page(path):
-    header_text, body = share.split_header(path.read_text(errors="replace"))
+    header_text, body = index.split_header(path.read_text(errors="replace"))
     header = (yaml.safe_load(header_text) or {}) if header_text is not None else {}
     return header, header_text, body
 
@@ -214,8 +214,8 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     opts = parse(argv)
     manifest, incoming = load_bundle(opts["bundle"])
-    root = index.ROOT = config.find_library()
-    nodes, errors = index.load_nodes()
+    root = config.find_library()
+    nodes, errors = index.load_nodes(root)
     if errors:
         sys.exit("fix these first (priors index):\n" + "\n".join(errors))
     owner, created = str(manifest["owner"]), str(manifest["created"])

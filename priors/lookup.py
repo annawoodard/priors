@@ -77,7 +77,10 @@ def arxiv_fallback(arxiv_id):
     entry = ET.fromstring(data).find("a:entry", ns)
     if entry is None or entry.find("a:title", ns) is None:
         return None
-    text = lambda tag: " ".join((entry.findtext(tag, "", ns) or "").split())
+
+    def text(tag):
+        return " ".join((entry.findtext(tag, "", ns) or "").split())
+
     return {
         "title": text("a:title"),
         "authors": [" ".join(a.findtext("a:name", "", ns).split()) for a in entry.findall("a:author", ns)],

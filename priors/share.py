@@ -64,13 +64,6 @@ HEADER_KEYS = [
 PAPER_FILES = re.compile(r"^(paper\.pdf|paper\.txt|supplement[^/]*)$")
 
 
-def split_header(text):
-    if not text.startswith("---\n"):
-        return None, text
-    end = text.find("\n---", 4)
-    return text[4:end], text[end + 4 :].lstrip("\n")
-
-
 def normalise(text):
     return text.replace("’", "'").replace("‘", "'").replace("*", "").replace("_", " ").casefold()
 
@@ -150,7 +143,7 @@ def resolve(root, page_path, target):
         return None
 
 
-def select(nodes, start, add, drop, cleaned):
+def select(root, nodes, start, add, drop, cleaned):
     """Node names in the bundle, in reading order: depth first from `start`, then papers linked from its cleaned topics."""
     children = {}
     for name, node in nodes.items():
@@ -176,7 +169,7 @@ def select(nodes, start, add, drop, cleaned):
         if nodes[name]["header"]["type"] == "paper":
             continue
         for _, _, target in MD_LINK.findall(cleaned(name)):
-            rel = resolve(index.ROOT, nodes[name]["path"], target)
+            rel = resolve(root, nodes[name]["path"], target)
             linked = by_path.get(rel.as_posix()) if rel else None
             if linked and linked not in seen and linked not in dropped and nodes[linked]["header"]["type"] == "paper":
                 seen.add(linked)
@@ -191,7 +184,7 @@ def select(nodes, start, add, drop, cleaned):
     return order
 
 
-def rewrite_links(body, page_path, kept_files, anchor_for=None):
+def rewrite_links(root, body, page_path, kept_files, anchor_for=None):
     """Keep links to files in the bundle and external links; turn the rest into plain text.
 
     With `anchor_for` (path -> anchor), links to pages in the bundle become in-document anchors, for the digest.
@@ -201,7 +194,7 @@ def rewrite_links(body, page_path, kept_files, anchor_for=None):
         bang, text, target = m.groups()
         if "://" in target or target.startswith(("mailto:", "#")):
             return m.group(0)
-        rel = resolve(index.ROOT, page_path, target)
+        rel = resolve(root, page_path, target)
         if rel is None or rel.as_posix() not in kept_files:
             return text
         if anchor_for is not None:
@@ -229,7 +222,7 @@ def anchor(name):
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
-def digest_markdown(start, order, nodes, pages, anchors, headers):
+def digest_markdown(root, start, order, nodes, pages, anchors, headers):
     summary = str(headers[start].get("summary") or "").strip()
     lines = [f"*{summary}*", ""] if summary else []
     for name in order:
@@ -248,7 +241,7 @@ def digest_markdown(start, order, nodes, pages, anchors, headers):
                 refs.append(f"[doi:{h['doi']}](https://doi.org/{h['doi']})")
             if h.get("arxiv"):
                 refs.append(f"[arXiv:{h['arxiv']}](https://arxiv.org/abs/{h['arxiv']})")
-            if (index.ROOT / folder / "paper.pdf").exists():
+            if (root / folder / "paper.pdf").exists():
                 refs.append(f"[PDF]({folder}/paper.pdf)")
             if refs:
                 lines += ["", " · ".join(refs)]
@@ -406,10 +399,10 @@ def replace_bundle(tmp, final):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     opts = parse(argv)
-    root = index.ROOT = config.find_library()
+    root = config.find_library()
     cfg = config.load(root)
     share = cfg["share"]
-    nodes, errors = index.load_nodes()
+    nodes, errors = index.load_nodes(root)
     if errors:
         sys.exit("fix these first (priors index):\n" + "\n".join(errors))
     start = page_name(root, opts["page"])
@@ -423,13 +416,13 @@ def main(argv=None):
 
     def cleaned(name):
         if name not in cleaned_cache:
-            header_text, body = split_header((root / nodes[name]["path"]).read_text(errors="replace"))
+            header_text, body = index.split_header((root / nodes[name]["path"]).read_text(errors="replace"))
             problems.extend(check_structure(nodes[name]["path"].as_posix(), body))
             raw[name] = header_text
             cleaned_cache[name] = clean(body, needles, opts["keep_private"])
         return cleaned_cache[name]
 
-    order = select(nodes, start, opts["add"], opts["drop"], cleaned)
+    order = select(root, nodes, start, opts["add"], opts["drop"], cleaned)
     for name in order:
         cleaned(name)
     if problems:
@@ -451,7 +444,7 @@ def main(argv=None):
     pages, headers, files = {}, {}, {}
     for name in order:
         node = nodes[name]
-        body = prune_links_section(rewrite_links(cleaned(name), node["path"], kept_files))
+        body = prune_links_section(rewrite_links(root, cleaned(name), node["path"], kept_files))
         full = yaml.safe_load(raw[name] or "") or {}
         header = {k: full[k] for k in HEADER_KEYS if k in full}
         if name != start:
@@ -493,11 +486,11 @@ def main(argv=None):
     anchors = {nodes[n]["path"].as_posix(): anchor(n) for n in order}
     digest_src = None
     if opts["digest"]:
-        digest_pages = {n: rewrite_links(pages[n], nodes[n]["path"], kept_files, anchors) for n in order}
-        digest_src = digest_markdown(start, order, nodes, digest_pages, anchors, headers)
-        files["digest.pdf (source)"] = digest_src
+        digest_pages = {n: rewrite_links(root, pages[n], nodes[n]["path"], kept_files, anchors) for n in order}
+        digest_src = digest_markdown(root, start, order, nodes, digest_pages, anchors, headers)
 
-    hits = leak_hits(share["forbidden"], files)
+    scanned = {**files, "digest.pdf (source)": digest_src} if digest_src is not None else files
+    hits = leak_hits(share["forbidden"], scanned)
     text_hits = leak_hits(
         share["forbidden"],
         {rel: f.read_text(errors="replace") for rel, f in copies.items() if f.suffix == ".txt"},
@@ -506,7 +499,6 @@ def main(argv=None):
         print("Stopped: these lines match share.forbidden. Reword them, or wrap them in <!-- private --> ... <!-- /private -->:")
         print("\n".join(hits))
         sys.exit(1)
-    files.pop("digest.pdf (source)", None)
 
     out_root = Path(opts["out"] or root / share["out"]).expanduser().resolve()
     out_root.mkdir(parents=True, exist_ok=True)

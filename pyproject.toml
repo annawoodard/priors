@@ -15,3 +15,6 @@ priors = "priors.cli:main"
 
 [tool.setuptools]
 packages = ["priors"]
+
+[tool.ruff]
+line-length = 120

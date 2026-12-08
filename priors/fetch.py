@@ -60,7 +60,11 @@ def prompt(entries, intro, then):
     ]
     if then:
         lines += ["", then.strip()]
-    lines += ["", "Then say which version each PDF is (publisher, author manuscript or preprint),", "and which papers you couldn't get and why."]
+    lines += [
+        "",
+        "Then say which version each PDF is (publisher, author manuscript or preprint),",
+        "and which papers you couldn't get and why.",
+    ]
     return "\n".join(lines) + "\n"
 
 
@@ -107,7 +111,9 @@ def main(argv=None):
         names = missing(root, nodes, share.select(root, nodes, start, [], [], body))
     else:
         names = [
-            n for n in sorted(nodes) if nodes[n]["header"]["type"] == "paper" and nodes[n]["header"].get("status") == "requested"
+            n
+            for n in sorted(nodes)
+            if nodes[n]["header"]["type"] == "paper" and nodes[n]["header"].get("status") == "requested"
         ]
     if not names:
         print(f"Every paper under {argv[0]} has its PDF." if argv else "No paper has status requested.")

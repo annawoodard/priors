@@ -127,9 +127,7 @@ def check(root, nodes, topic_paper_limit):
     for name, node in nodes.items():
         papers = [c for c in node["children"] if nodes[c]["header"]["type"] == "paper"]
         if node["header"]["type"] == "topic" and len(papers) > topic_paper_limit:
-            warnings.append(
-                f"{node['path']}: lists {len(papers)} papers, over {topic_paper_limit}; consider subtopics"
-            )
+            warnings.append(f"{node['path']}: lists {len(papers)} papers, over {topic_paper_limit}; consider subtopics")
     return errors, warnings
 
 
@@ -187,7 +185,9 @@ def quote_report(root, nodes):
         if not result or not result[1]:
             continue
         checked, missing = result
-        warnings.append(f"{rel}: {len(missing)} of {checked} quoted passages not found in its text (priors index --quotes)")
+        warnings.append(
+            f"{rel}: {len(missing)} of {checked} quoted passages not found in its text (priors index --quotes)"
+        )
         misses += [f"{rel}: {m[:120]!r}" for m in missing]
     return warnings, misses
 

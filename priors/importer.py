@@ -64,7 +64,9 @@ def norm_title(value):
 
 
 def keys(header):
-    return [k for k in (norm_doi(header.get("doi")), norm_arxiv(header.get("arxiv")), norm_title(header.get("title"))) if k]
+    return [
+        k for k in (norm_doi(header.get("doi")), norm_arxiv(header.get("arxiv")), norm_title(header.get("title"))) if k
+    ]
 
 
 def owner_slug(owner):
@@ -78,7 +80,12 @@ def read_page(path):
 
 
 def render(header, body):
-    return "---\n" + yaml.safe_dump(header, sort_keys=False, allow_unicode=True, width=1000) + "---\n\n" + body.lstrip("\n")
+    return (
+        "---\n"
+        + yaml.safe_dump(header, sort_keys=False, allow_unicode=True, width=1000)
+        + "---\n\n"
+        + body.lstrip("\n")
+    )
 
 
 def add_parents_text(text, new):
@@ -91,7 +98,7 @@ def add_parents_text(text, new):
     if flow:
         items = [p.strip() for p in flow.group(1).split(",") if p.strip()]
         line = "parents: [" + ", ".join(items + new) + "]" + flow.group(2)
-        return head[: flow.start()] + line + head[flow.end():] + rest
+        return head[: flow.start()] + line + head[flow.end() :] + rest
     if re.search(r"^parents:", head, re.M) and not re.search(r"^parents:\s*(#.*)?$", head, re.M):
         sys.exit("can't add parents to a header whose parents line isn't a [list] or a block list")
     block = re.search(r"^parents:\s*\n((?:\s+- .*\n?)+)", head + "\n", re.M)
@@ -287,7 +294,7 @@ def main(argv=None):
                 return label
             for old, new in target.items():
                 if new and (rel == old or rel.startswith(old + "/") or rel == old + ".md"):
-                    rel = new + rel[len(old):]
+                    rel = new + rel[len(old) :]
                     break
             new_link = posixpath.relpath(rel, posixpath.dirname(page_to) or ".")
             return f"{bang}[{label}]({new_link}{'#' + frag if frag else ''})"
@@ -322,7 +329,8 @@ def main(argv=None):
                 text = set_field_text(text, "updated", date).rstrip("\n") + (
                     f"\n\n{heading}\n\n"
                     "<!-- Added by priors import. Fold this into the page's own sections, then delete it. -->\n\n"
-                    + appended.strip() + "\n"
+                    + appended.strip()
+                    + "\n"
                 )
                 lines.append(f"merge   {local_path}: append {heading[3:]}")
                 writes.text(local_path, text)
@@ -384,8 +392,7 @@ def main(argv=None):
     log_text = (root / "log.md").read_text() if (root / "log.md").exists() else ""
     writes.text(
         "log.md",
-        log_text.rstrip("\n")
-        + f"\n\n## {date} import | {manifest['root']} from {owner}\n\n"
+        log_text.rstrip("\n") + f"\n\n## {date} import | {manifest['root']} from {owner}\n\n"
         f"Bundle of {created} from {owner}'s library at {manifest.get('source_commit')}. "
         f"{counts['create']} pages created, {counts['merge']} topics merged, {counts['match']} papers already here, "
         f"{counts['update']} updated from an earlier import, {counts['copy']} given PDFs that arrived since, {counts['skip']} skipped. Merged sections await folding in.\n",

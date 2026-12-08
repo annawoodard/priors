@@ -58,8 +58,22 @@ REF_DEF = re.compile(r"^ {0,3}\[[^\]]+\]:\s*\S+", re.M)
 HTML_LINK = re.compile(r"<a\s[^>]*href=", re.I)
 NODE_TYPES = {"map", "topic", "paper"}
 HEADER_KEYS = [
-    "type", "id", "title", "summary", "authors", "venue", "year", "doi", "arxiv",
-    "openalex", "parents", "status", "updated", "ingested", "coverage", "version",
+    "type",
+    "id",
+    "title",
+    "summary",
+    "authors",
+    "venue",
+    "year",
+    "doi",
+    "arxiv",
+    "openalex",
+    "parents",
+    "status",
+    "updated",
+    "ingested",
+    "coverage",
+    "version",
 ]
 PAPER_FILES = re.compile(r"^(paper\.pdf|paper\.txt|supplement[^/]*)$")
 
@@ -101,7 +115,12 @@ def strip_sections(body, needles):
             m = HEADING.match(line)
             if m:
                 level, title = len(m.group(1)), m.group(2)
-            elif line.strip() and i + 1 < len(lines) and SETEXT.match(lines[i + 1]) and not line.lstrip().startswith(("- ", "* ", "|")):
+            elif (
+                line.strip()
+                and i + 1 < len(lines)
+                and SETEXT.match(lines[i + 1])
+                and not line.lstrip().startswith(("- ", "* ", "|"))
+            ):
                 level, title = (1 if "=" in lines[i + 1] else 2), line.strip()
         if level is not None:
             if skip_level is not None and level <= skip_level:
@@ -114,7 +133,11 @@ def strip_sections(body, needles):
         if skip_level is not None:
             i += 1
             continue
-        if not fenced and line.lstrip().startswith("**") and is_private_title(line.split("**")[1] if line.count("**") >= 2 else line, needles):
+        if (
+            not fenced
+            and line.lstrip().startswith("**")
+            and is_private_title(line.split("**")[1] if line.count("**") >= 2 else line, needles)
+        ):
             while i < len(lines) and lines[i].strip():  # drop the whole paragraph
                 i += 1
             continue
@@ -315,16 +338,26 @@ def build_digest(cfg, out, markdown, title, date):
     src = out / "digest.md"
     src.write_text(markdown)
     command = [
-        share["pandoc"], src.name, "-o", "digest.pdf",
+        share["pandoc"],
+        src.name,
+        "-o",
+        "digest.pdf",
         "--from=commonmark_x",  # pages are written as CommonMark: lists need no blank line before them
-        "--toc", "--toc-depth=1",
-        "-M", f"title={title}",
-        "-M", f"subtitle=Shared from {cfg['owner']}'s library, {date}",
-        "-V", "colorlinks=true",
-        "-V", "geometry=margin=2.2cm",
+        "--toc",
+        "--toc-depth=1",
+        "-M",
+        f"title={title}",
+        "-M",
+        f"subtitle=Shared from {cfg['owner']}'s library, {date}",
+        "-V",
+        "colorlinks=true",
+        "-V",
+        "geometry=margin=2.2cm",
         f"--pdf-engine={share['pdf_engine']}",
-        "-V", f"mainfont={share['mainfont']}",
-        "-V", f"monofont={share['monofont']}",
+        "-V",
+        f"mainfont={share['mainfont']}",
+        "-V",
+        f"monofont={share['monofont']}",
     ]
     result = subprocess.run(command, cwd=out, capture_output=True, text=True)
     src.unlink()
@@ -450,7 +483,9 @@ def main(argv=None):
         if name != start:
             header["parents"] = [p for p in node["parents"] if p in chosen] or [start]
         pages[name], headers[name] = body, header
-        files[node["path"].as_posix()] = "---\n" + yaml.safe_dump(header, sort_keys=False, allow_unicode=True, width=1000) + "---\n\n" + body
+        files[node["path"].as_posix()] = (
+            "---\n" + yaml.safe_dump(header, sort_keys=False, allow_unicode=True, width=1000) + "---\n\n" + body
+        )
 
     date = datetime.date.today().isoformat()
     papers = sum(nodes[n]["header"]["type"] == "paper" for n in order)
@@ -463,7 +498,11 @@ def main(argv=None):
         "source_commit": git_commit(root),
         "private_sections_kept": opts["keep_private"],
         "pages": [
-            {"name": n, "type": headers[n]["type"], **{k: headers[n][k] for k in ("doi", "arxiv", "title") if headers[n].get(k)}}
+            {
+                "name": n,
+                "type": headers[n]["type"],
+                **{k: headers[n][k] for k in ("doi", "arxiv", "title") if headers[n].get(k)},
+            }
             for n in order
         ],
     }
@@ -496,7 +535,9 @@ def main(argv=None):
         {rel: f.read_text(errors="replace") for rel, f in copies.items() if f.suffix == ".txt"},
     )
     if hits:
-        print("Stopped: these lines match share.forbidden. Reword them, or wrap them in <!-- private --> ... <!-- /private -->:")
+        print(
+            "Stopped: these lines match share.forbidden. Reword them, or wrap them in <!-- private --> ... <!-- /private -->:"
+        )
         print("\n".join(hits))
         sys.exit(1)
 
@@ -519,9 +560,13 @@ def main(argv=None):
         raise
     print(f"Bundle: {final} ({len(order)} pages, {papers} papers, {papers - len(no_pdf)} with PDFs)")
     if no_pdf:
-        print(f"fetch-pdfs.md asks the recipient's agent for the other {len(no_pdf)}; `priors fetch-prompt {start}` writes the same request for yours.")
+        print(
+            f"fetch-pdfs.md asks the recipient's agent for the other {len(no_pdf)}; `priors fetch-prompt {start}` writes the same request for yours."
+        )
     if text_hits:
-        print("Forbidden patterns also appear in paper text (the papers' own words; shipped). Check these are the paper's:")
+        print(
+            "Forbidden patterns also appear in paper text (the papers' own words; shipped). Check these are the paper's:"
+        )
         print("\n".join(text_hits))
     if share.get("download"):
         print("Download: " + share["download"].format(path=final, name=final.name))

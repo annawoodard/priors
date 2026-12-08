@@ -131,7 +131,9 @@ def citers(ident, n):
     if not work:
         sys.exit(f"not found: {ident}")
     wid = work["id"].rsplit("/", 1)[-1]
-    res = openalex("works", filter="cites:" + wid, sort="cited_by_count:desc", select=FIELDS, **{"per-page": min(n, 200)})
+    res = openalex(
+        "works", filter="cites:" + wid, sort="cited_by_count:desc", select=FIELDS, **{"per-page": min(n, 200)}
+    )
     return res["results"] if res else []
 
 
@@ -140,7 +142,9 @@ def dump(obj):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="priors lookup", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        prog="priors lookup", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("command", choices=["get", "match", "search", "refs", "citedby", "common-refs", "common-citers"])
     p.add_argument("args", nargs="+")
     p.add_argument("-n", type=int, default=15)
@@ -165,7 +169,9 @@ def main(argv=None):
         rows = []
         for w in (res or {}).get("results", []):
             s = summary(w)
-            s["title_similarity"] = round(difflib.SequenceMatcher(None, title.lower(), (w.get("title") or "").lower()).ratio(), 2)
+            s["title_similarity"] = round(
+                difflib.SequenceMatcher(None, title.lower(), (w.get("title") or "").lower()).ratio(), 2
+            )
             rows.append(s)
         dump(sorted(rows, key=lambda r: -r["title_similarity"]) or [{"query": title, "result": "not found"}])
     elif a.command == "search":
@@ -174,7 +180,13 @@ def main(argv=None):
             filters.append(f"from_publication_date:{a.from_year}-01-01")
         if a.to_year:
             filters.append(f"to_publication_date:{a.to_year}-12-31")
-        res = openalex("works", search=" ".join(a.args), filter=",".join(filters) or None, select=FIELDS, **{"per-page": min(a.n, 200)})
+        res = openalex(
+            "works",
+            search=" ".join(a.args),
+            filter=",".join(filters) or None,
+            select=FIELDS,
+            **{"per-page": min(a.n, 200)},
+        )
         dump([summary(w) for w in (res or {}).get("results", [])])
     elif a.command == "refs":
         work = get_work(a.args[0]) or sys.exit(f"not found: {a.args[0]}")
